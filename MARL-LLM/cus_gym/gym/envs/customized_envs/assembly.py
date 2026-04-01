@@ -222,6 +222,81 @@ class AssemblySwarmEnv(gym.Env):
 
         return obs
 
+    def reset_eval(self, shape_index):
+        """
+        Reset environment for evaluation with a specific shape.
+        
+        Unlike reset(), this method:
+        - Uses a specific shape_index instead of random selection
+        - No random rotation (angle = 0)
+        - No random offset (shape centered at origin)
+        - No scale variation (scale = 1)
+        
+        Args:
+            shape_index (int): Index of the shape to use for this evaluation episode
+            
+        Returns:
+            numpy.ndarray: Initial observation
+        """
+        self.simulation_time = 0
+
+        # Use specified shape index (no random selection)
+        self.l_cell = self.l_cells[shape_index]
+        self.grid_center_origin = self.grid_center_origins[shape_index].T
+        self.target_shape = self.binary_images[shape_index]
+        self.shape_bound_points_origin = self.shape_bound_points_origins[shape_index]
+
+        # No scale variation for eval
+        shape_scale = 1
+        self.l_cell = shape_scale * self.l_cell
+        self.grid_center_origin = shape_scale * self.grid_center_origin
+        self.shape_bound_points_origin = shape_scale * self.shape_bound_points_origin 
+
+        # No rotation for eval (angle = 0)
+        rand_angle = 0
+        rotate_matrix = np.array([[np.cos(rand_angle), np.sin(rand_angle)], [-np.sin(rand_angle), np.cos(rand_angle)]])
+        self.grid_center_origin = np.dot(rotate_matrix, self.grid_center_origin)
+        self.n_g = self.grid_center_origin.shape[1]
+
+        # No position offset for eval (shape centered)
+        rand_target_offset = np.zeros((2, 1))
+        self.grid_center = self.grid_center_origin.copy() + rand_target_offset
+        self.shape_bound_points = np.hstack((self.shape_bound_points_origin[:2] + rand_target_offset[0,0], self.shape_bound_points_origin[2:] + rand_target_offset[1,0]))
+
+        # bound position
+        self.bound_center = np.array([0, 0])
+        self.boundary_pos = np.array([self.bound_center[0] - self.boundary_width_half,
+                                      self.bound_center[1] + self.boundary_height_half,
+                                      self.bound_center[0] + self.boundary_width_half,
+                                      self.bound_center[1] - self.boundary_height_half], dtype=np.float64) 
+
+        # initialize sensing radius
+        self.d_sen = 0.4
+
+        # initialize position (still random for agent starting positions)
+        if np.random.uniform(-1, 1) > 0:
+            self.p = np.concatenate((np.random.uniform(-self.boundary_width_half, self.boundary_width_half, (1, self.n_a)),
+                                np.random.uniform(-self.boundary_height_half, self.boundary_height_half, (1, self.n_a))),
+                                axis=0)
+        else:
+            self.p = np.random.uniform(-1, 1, (2, self.n_a)) +  np.array([[np.random.uniform(-self.boundary_width_half+1, self.boundary_width_half-1),
+                                                                           np.random.uniform(-self.boundary_height_half+1, self.boundary_height_half-1)]]).T
+
+        if self.render_traj == True:
+            self.p_traj = np.zeros((self.traj_len, 2, self.n_a))
+            self.p_traj[-1,:,:] = self.p
+         
+        # initilize velocity
+        self.dp = np.random.uniform(-0.5, 0.5, (self.dim, self.n_a))
+        # initilize acceleration
+        self.ddp = np.zeros((2, self.n_a))         
+        # initilize heading
+        self.heading = np.zeros((self.dim, self.n_a))                                
+
+        obs = self._get_obs()
+
+        return obs
+
     def _get_obs(self):
 
         self.obs = np.zeros(self.observation_space.shape) 

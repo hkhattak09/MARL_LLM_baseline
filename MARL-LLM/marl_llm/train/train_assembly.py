@@ -304,6 +304,114 @@ def run(cfg):
     # Save final trained model
     maddpg.prep_training(device=cfg.device)
     maddpg.save(run_dir / 'model.pt')
+
+    ## ======================================= Evaluation Phase =======================================
+    print('\n' + '='*100)
+    print('EVALUATION PHASE STARTING')
+    print('='*100)
+    print(f'Running 3 evaluation episodes per shape (no offsets, no rotation)')
+    print(f'Number of shapes to evaluate: {env.num_train_shape}')
+    print('='*100 + '\n')
+    
+    maddpg.prep_rollouts(device='cpu')
+    num_eval_episodes_per_shape = 3
+    
+    # Storage for evaluation results per shape
+    eval_results = {}
+    
+    for shape_idx in range(env.num_train_shape):
+        shape_metrics = {
+            'rewards': [],
+            'coverage': [],
+            'dist_uniformity': [],
+            'voronoi_uniformity': []
+        }
+        
+        print(f"\n{'='*80}")
+        print(f"Evaluating Shape {shape_idx}")
+        print(f"{'='*80}")
+        
+        for eval_ep in range(num_eval_episodes_per_shape):
+            # Reset environment for this specific shape (no offsets/rotation)
+            obs = env.reset_eval(shape_idx)
+            episode_reward = 0
+            
+            for step in range(cfg.episode_length):
+                # Render evaluation episodes
+                env.render()
+                
+                # Get actions without exploration noise
+                torch_obs = torch.Tensor(obs).requires_grad_(False)
+                torch_agent_actions, _ = maddpg.step(torch_obs, start_stop_num, explore=False)
+                agent_actions = np.column_stack([ac.data.numpy() for ac in torch_agent_actions])
+                
+                # Execute actions
+                next_obs, rewards, dones, _, _ = env.step(agent_actions)
+                obs = next_obs
+                episode_reward += np.mean(rewards)
+            
+            # Compute final metrics for this episode
+            try:
+                coverage = env.coverage_rate()
+                dist_uniformity = env.distribution_uniformity()
+                voronoi_uniformity = env.voronoi_based_uniformity()
+            except Exception:
+                coverage = 0.0
+                dist_uniformity = 0.0
+                voronoi_uniformity = 0.0
+            
+            mean_reward = episode_reward / cfg.episode_length
+            
+            # Store metrics
+            shape_metrics['rewards'].append(mean_reward)
+            shape_metrics['coverage'].append(coverage)
+            shape_metrics['dist_uniformity'].append(dist_uniformity)
+            shape_metrics['voronoi_uniformity'].append(voronoi_uniformity)
+            
+            print(f"  Episode {eval_ep + 1}/{num_eval_episodes_per_shape}: "
+                  f"Reward={mean_reward:.4f}, Coverage={coverage:.3f}, "
+                  f"Dist Uniformity={dist_uniformity:.3f}, Voronoi={voronoi_uniformity:.3f}")
+        
+        # Average results for this shape
+        avg_reward = np.mean(shape_metrics['rewards'])
+        avg_coverage = np.mean(shape_metrics['coverage'])
+        avg_dist_uniformity = np.mean(shape_metrics['dist_uniformity'])
+        avg_voronoi_uniformity = np.mean(shape_metrics['voronoi_uniformity'])
+        
+        eval_results[shape_idx] = {
+            'avg_reward': avg_reward,
+            'avg_coverage': avg_coverage,
+            'avg_dist_uniformity': avg_dist_uniformity,
+            'avg_voronoi_uniformity': avg_voronoi_uniformity,
+            'all_episodes': shape_metrics
+        }
+        
+        print(f"\n  --- Shape {shape_idx} Average (over {num_eval_episodes_per_shape} episodes) ---")
+        print(f"  Reward:            {avg_reward:.4f}")
+        print(f"  Coverage:          {avg_coverage:.3f}")
+        print(f"  Dist Uniformity:   {avg_dist_uniformity:.3f}")
+        print(f"  Voronoi:           {avg_voronoi_uniformity:.3f}")
+    
+    # Print overall evaluation summary
+    print('\n' + '='*100)
+    print('EVALUATION SUMMARY')
+    print('='*100)
+    print(f"{'Shape':<10} {'Avg Reward':<15} {'Avg Coverage':<15} {'Avg Dist Unif':<15} {'Avg Voronoi':<15}")
+    print('-'*70)
+    for shape_idx, results in eval_results.items():
+        print(f"{shape_idx:<10} {results['avg_reward']:<15.4f} {results['avg_coverage']:<15.3f} "
+              f"{results['avg_dist_uniformity']:<15.3f} {results['avg_voronoi_uniformity']:<15.3f}")
+    
+    # Overall average across all shapes
+    overall_reward = np.mean([r['avg_reward'] for r in eval_results.values()])
+    overall_coverage = np.mean([r['avg_coverage'] for r in eval_results.values()])
+    overall_dist = np.mean([r['avg_dist_uniformity'] for r in eval_results.values()])
+    overall_voronoi = np.mean([r['avg_voronoi_uniformity'] for r in eval_results.values()])
+    
+    print('-'*70)
+    print(f"{'OVERALL':<10} {overall_reward:<15.4f} {overall_coverage:<15.3f} "
+          f"{overall_dist:<15.3f} {overall_voronoi:<15.3f}")
+    print('='*100 + '\n')
       
     # Export training logs and cleanup
     logger.export_scalars_to_json(str(log_dir / 'summary.json'))

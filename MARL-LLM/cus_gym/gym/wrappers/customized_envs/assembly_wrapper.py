@@ -45,6 +45,23 @@ class AssemblySwarmWrapper(gym.Wrapper):
         
         print('Assembly environment initialized successfully.')
 
+    def reset_eval(self, shape_index):
+        """
+        Reset environment for evaluation with a specific shape.
+        
+        Args:
+            shape_index (int): Index of the shape to use
+            
+        Returns:
+            numpy.ndarray: Initial observation
+        """
+        return self.env.reset_eval(shape_index)
+
+    @property
+    def num_train_shape(self):
+        """Get the number of shapes available for training/evaluation."""
+        return self.env.num_train_shape
+
     def coverage_rate(self):
         """
         Calculate the coverage rate of agents over the grid.
