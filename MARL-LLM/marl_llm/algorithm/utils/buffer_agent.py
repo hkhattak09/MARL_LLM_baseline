@@ -141,16 +141,11 @@ class ReplayBufferAgent(object):
             tuple: Batch of (observations, actions, rewards, next_observations, 
                           dones, prior_actions, log_probabilities)
         """
-        # Define sampling range 
-        begin_index_range = 3e5 
-        begin_index = np.random.randint(0, begin_index_range)
-        
-        # Randomly sample indices from valid range
+        # Sample from actually filled portion of buffer
         inds = np.random.choice(
-            np.arange(begin_index, 
-                     self.total_length - begin_index_range + begin_index, 
-                     dtype=np.int32), 
-            size=N, replace=False
+            np.arange(0, self.filled_i, dtype=np.int32), 
+            size=min(N, self.filled_i), 
+            replace=False
         )
 
         # Extract sampled experiences

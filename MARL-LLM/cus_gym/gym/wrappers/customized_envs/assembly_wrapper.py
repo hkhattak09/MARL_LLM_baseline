@@ -92,11 +92,11 @@ class AssemblySwarmWrapper(gym.Wrapper):
         """
         Calculate distribution uniformity based on minimum inter-agent distances.
         
-        Measures how uniformly agents are distributed by analyzing variance
-        in minimum distances between agents.
+        Measures how uniformly agents are distributed by analyzing the
+        coefficient of variation of nearest-neighbor distances.
         
         Returns:
-            float: Normalized uniformity metric (0 to 1)
+            float: Uniformity metric (0 to 1), higher = more uniform
         """
         min_dist = []
         
@@ -111,9 +111,11 @@ class AssemblySwarmWrapper(gym.Wrapper):
             min_dist_i = np.min(non_zero_elements)
             min_dist.append(min_dist_i)
 
-        # Calculate normalized variance of minimum distances
-        uniform = np.var(min_dist)
-        metric_2 = (uniform - np.min(min_dist)) / (np.max(min_dist) - np.min(min_dist))
+        # Uniformity = 1 / (1 + coefficient_of_variation)
+        # Higher value means more uniform spacing
+        mean_d = np.mean(min_dist)
+        std_d = np.std(min_dist)
+        metric_2 = 1.0 / (1.0 + std_d / (mean_d + 1e-8))
 
         return metric_2
 
@@ -122,10 +124,10 @@ class AssemblySwarmWrapper(gym.Wrapper):
         Calculate uniformity based on Voronoi cell distribution.
         
         Assigns each grid cell to the nearest agent and measures uniformity
-        based on the variance in number of cells per agent.
+        using the coefficient of variation of cell counts per agent.
         
         Returns:
-            float: Normalized Voronoi uniformity metric (0 to 1)
+            float: Uniformity metric (0 to 1), higher = more uniform
         """
         num_grid_in_voronoi = np.zeros(self.n_a)
         
@@ -139,8 +141,10 @@ class AssemblySwarmWrapper(gym.Wrapper):
             min_index = np.argmin(rel_pos_cell_nei_norm)
             num_grid_in_voronoi[min_index] += 1
 
-        # Calculate normalized variance of grid cells per agent
-        uniform = np.var(num_grid_in_voronoi)
-        metric_3 = (uniform - np.min(num_grid_in_voronoi)) / (np.max(num_grid_in_voronoi) - np.min(num_grid_in_voronoi))
+        # Uniformity = 1 / (1 + coefficient_of_variation)
+        # Higher value means more balanced cell distribution
+        mean_c = np.mean(num_grid_in_voronoi)
+        std_c = np.std(num_grid_in_voronoi)
+        metric_3 = 1.0 / (1.0 + std_c / (mean_c + 1e-8))
 
         return metric_3
