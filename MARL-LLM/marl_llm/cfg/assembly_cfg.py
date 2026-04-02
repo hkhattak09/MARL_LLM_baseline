@@ -150,7 +150,7 @@ with open(results_file, 'wb') as f:
 
 ## ==================== Environment Configuration ====================
 # Multi-agent system parameters
-parser.add_argument("--n_a", type=int, default=30, help='Number of agents in the swarm') 
+parser.add_argument("--n_a", type=int, default=24, help='Number of agents in the swarm') 
 parser.add_argument("--is_boundary", type=bool, default=True, help='Enable wall boundaries (vs periodic boundaries)') 
 parser.add_argument("--is_con_self_state", type=bool, default=True, help="Include agent's own state in observation") 
 parser.add_argument("--is_feature_norm", type=bool, default=False, help="Normalize input features") 
